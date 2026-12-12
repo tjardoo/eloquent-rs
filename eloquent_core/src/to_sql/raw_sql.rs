@@ -20,6 +20,7 @@ pub struct RawSql(String);
 /// );
 /// ```
 //
+#[allow(clippy::missing_safety_doc)]
 pub unsafe fn raw_sql<S>(sql: S) -> RawSql
 where
     S: Into<String>,

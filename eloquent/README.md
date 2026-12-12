@@ -217,3 +217,18 @@ let result = QueryBuilder::new()
 ```sql
 INSERT INTO flights (name) VALUES ($4)
 ```
+
+## Development
+
+```bash
+# tests with default and all features
+cargo test --workspace
+cargo test --workspace --all-features
+
+# lints
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# formatting
+cargo fmt --all --check
+```
