@@ -14,6 +14,7 @@ pub enum EloquentError {
     CannotUseOffsetLimitWithPagination(String),
     InconsistentInsertColumns,
     EmptyInsert,
+    UnsafeBackslash,
 }
 
 impl std::error::Error for EloquentError {}
@@ -64,6 +65,10 @@ impl std::fmt::Display for EloquentError {
                 "INSERT statement has inconsistent column counts across rows"
             ),
             EloquentError::EmptyInsert => write!(f, "INSERT statement has no values"),
+            EloquentError::UnsafeBackslash => write!(
+                f,
+                "String has an unpaired backslash before a quote or at the end"
+            ),
         }
     }
 }

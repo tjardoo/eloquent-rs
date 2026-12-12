@@ -266,8 +266,26 @@ impl Condition {
     }
 }
 
+fn has_unsafe_backslash(value: &str) -> bool {
+    let mut odd = false;
+
+    for c in value.chars() {
+        match c {
+            '\\' => odd = !odd,
+            '\'' if odd => return true,
+            _ => odd = false,
+        }
+    }
+
+    odd
+}
+
 impl ToSql for &str {
     fn to_sql(&self) -> Result<String, EloquentError> {
+        if has_unsafe_backslash(self) {
+            return Err(EloquentError::UnsafeBackslash);
+        }
+
         Ok(format!("'{}'", self.replace('\'', "''")))
     }
 }
@@ -482,4 +500,23 @@ macro_rules! eloquent_sql_row {
             $(($key, Box::new($value) as Box<dyn $crate::ToSql>)),*
         ]
     };
+}
+
+#[cfg(test)]
+mod escaping_tests {
+    use crate::{error::EloquentError, ToSql};
+
+    #[test]
+    fn test_backslash_cannot_break_out_of_string_literal() {
+        for value in [r"\' OR 1=1 -- ", r"abc\", r"\\\'"] {
+            assert_eq!(value.to_sql(), Err(EloquentError::UnsafeBackslash));
+        }
+    }
+
+    #[test]
+    fn test_harmless_backslashes_are_kept() {
+        for value in [r"C:\temp", r"\d+", r"abc\\", r"\\' x"] {
+            assert!(value.to_sql().is_ok());
+        }
+    }
 }
