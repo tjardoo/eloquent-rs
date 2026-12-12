@@ -218,7 +218,7 @@ let result = QueryBuilder::new()
 INSERT INTO flights (name) VALUES ($4)
 ```
 
-## Development
+## Contributing
 
 ```bash
 # tests with default and all features
