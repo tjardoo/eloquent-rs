@@ -39,7 +39,7 @@ pub fn build_substatement(builder: &SubqueryBuilder) -> Result<String, EloquentE
     sql.push('(');
 
     selects::format(
-        builder.table.as_ref().unwrap(),
+        builder.table.as_ref().ok_or(EloquentError::MissingTable)?,
         &builder.selects,
         builder.distinct,
         &mut sql,

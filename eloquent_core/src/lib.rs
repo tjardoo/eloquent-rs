@@ -74,7 +74,7 @@ pub trait Columnable {
 }
 
 pub trait Selectable {
-    fn to_select_column(&self) -> String;
+    fn to_select_column(&self) -> Result<String, EloquentError>;
 }
 
 pub(crate) trait PerformChecks {
@@ -244,14 +244,14 @@ fn interpolate_raw(raw: &str, values: Vec<impl ToSql>) -> Result<String, Eloquen
 }
 
 impl Selectable for &str {
-    fn to_select_column(&self) -> String {
-        self.to_string()
+    fn to_select_column(&self) -> Result<String, EloquentError> {
+        Ok(self.to_string())
     }
 }
 
 impl Selectable for SubqueryBuilder {
-    fn to_select_column(&self) -> String {
-        self.to_sql().unwrap()
+    fn to_select_column(&self) -> Result<String, EloquentError> {
+        self.to_sql()
     }
 }
 
