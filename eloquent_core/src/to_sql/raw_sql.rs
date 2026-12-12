@@ -20,6 +20,7 @@ pub struct RawSql(String);
 /// );
 /// ```
 //
+#[allow(clippy::missing_safety_doc)]
 pub unsafe fn raw_sql<S>(sql: S) -> RawSql
 where
     S: Into<String>,
@@ -62,6 +63,20 @@ mod tests {
             assert_eq!(
                 query.to_sql().unwrap(),
                 r#"INSERT INTO flights (metadata) VALUES ('{"name":"value"}'::json)"#
+            );
+        }
+    }
+
+    #[test]
+    fn test_raw_empty_json_object_in_query() {
+        unsafe {
+            let query = QueryBuilder::new()
+                .table("flights")
+                .r#where("metadata", raw_sql("'{}'::jsonb"));
+
+            assert_eq!(
+                query.to_sql().unwrap(),
+                "SELECT * FROM flights WHERE metadata = '{}'::jsonb"
             );
         }
     }

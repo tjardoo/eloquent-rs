@@ -1,6 +1,26 @@
-use crate::{Columnable, Function, QueryBuilder, Select, Selectable, ToSql};
+use crate::{interpolate_raw, Columnable, Function, QueryBuilder, Select, Selectable, ToSql};
 
 impl QueryBuilder {
+    fn add_select<T: Selectable>(
+        mut self,
+        column: T,
+        function: Option<Function>,
+        alias: Option<String>,
+    ) -> Self {
+        match column.to_select_column() {
+            Ok(column) => self.selects.push(Select {
+                function,
+                column,
+                alias,
+            }),
+            Err(error) => {
+                self.error.get_or_insert(error);
+            }
+        }
+
+        self
+    }
+
     /// Select single or multiple columns from the table.
     ///
     /// ```
@@ -77,17 +97,11 @@ impl QueryBuilder {
     ///     "SELECT origin AS from, destination AS to FROM flights"
     /// );
     /// ```
-    pub fn select_as<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_as<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: None,
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, None, Some(alias.to_string()))
     }
 
     /// Select a raw SQL expression from the table.
@@ -121,16 +135,16 @@ impl QueryBuilder {
     /// );
     /// ```
     pub fn select_raw(mut self, raw: &str, values: Vec<impl ToSql + 'static>) -> Self {
-        let mut formatted_raw = raw.to_string();
-        for value in values {
-            formatted_raw = formatted_raw.replacen('?', &value.to_sql().unwrap(), 1);
+        match interpolate_raw(raw, values) {
+            Ok(column) => self.selects.push(Select {
+                function: None,
+                column,
+                alias: None,
+            }),
+            Err(error) => {
+                self.error.get_or_insert(error);
+            }
         }
-
-        self.selects.push(Select {
-            function: None,
-            column: formatted_raw.to_string(),
-            alias: None,
-        });
 
         self
     }
@@ -149,17 +163,11 @@ impl QueryBuilder {
     ///     "SELECT COUNT(id) AS id_count FROM flights"
     /// );
     /// ```
-    pub fn select_count<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_count<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Count),
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, Some(Function::Count), Some(alias.to_string()))
     }
 
     /// Select the minimum value of a column from the table.
@@ -176,17 +184,11 @@ impl QueryBuilder {
     ///     "SELECT MIN(flight_duration) AS flight_duration_min FROM flights"
     /// );
     /// ```
-    pub fn select_min<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_min<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Min),
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, Some(Function::Min), Some(alias.to_string()))
     }
 
     /// Select the maximum value of a column from the table.
@@ -203,17 +205,11 @@ impl QueryBuilder {
     ///     "SELECT MAX(flight_duration) AS flight_duration_max FROM flights"
     /// );
     /// ```
-    pub fn select_max<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_max<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Max),
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, Some(Function::Max), Some(alias.to_string()))
     }
 
     /// Select the average value of a column from the table.
@@ -230,17 +226,11 @@ impl QueryBuilder {
     ///     "SELECT AVG(flight_duration) AS flight_duration_avg FROM flights"
     /// );
     /// ```
-    pub fn select_avg<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_avg<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Avg),
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, Some(Function::Avg), Some(alias.to_string()))
     }
 
     /// Select the sum of all values in a column from the table.
@@ -257,17 +247,11 @@ impl QueryBuilder {
     ///     "SELECT SUM(flight_duration) AS flight_duration_sum FROM flights"
     /// );
     /// ```
-    pub fn select_sum<T>(mut self, column: T, alias: &str) -> Self
+    pub fn select_sum<T>(self, column: T, alias: &str) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Sum),
-            column: column.to_select_column(),
-            alias: Some(alias.to_string()),
-        });
-
-        self
+        self.add_select(column, Some(Function::Sum), Some(alias.to_string()))
     }
 
     /// Select the distinct values of a column from the table.
@@ -284,16 +268,98 @@ impl QueryBuilder {
     ///     "SELECT DISTINCT origin FROM flights"
     /// );
     /// ```
-    pub fn select_distinct<T>(mut self, column: T) -> Self
+    pub fn select_distinct<T>(self, column: T) -> Self
     where
         T: Selectable,
     {
-        self.selects.push(Select {
-            function: Some(Function::Distinct),
-            column: column.to_select_column(),
-            alias: None,
-        });
+        self.add_select(column, None, None).distinct()
+    }
+
+    /// Select only distinct rows.
+    ///
+    /// ```
+    /// use eloquent_core::QueryBuilder;
+    ///
+    /// let result = QueryBuilder::new()
+    ///     .table("flights")
+    ///     .select(vec!["origin", "destination"])
+    ///     .distinct();
+    ///
+    /// assert_eq!(
+    ///     result.sql().unwrap(),
+    ///     "SELECT DISTINCT origin, destination FROM flights"
+    /// );
+    /// ```
+    pub fn distinct(mut self) -> Self {
+        self.distinct = true;
 
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{error::EloquentError, QueryBuilder, SubqueryBuilder};
+
+    #[test]
+    fn test_select_with_select_distinct() {
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select("origin")
+            .select_distinct("destination")
+            .sql();
+
+        assert_eq!(
+            result.unwrap(),
+            "SELECT DISTINCT origin, destination FROM flights"
+        );
+    }
+
+    #[test]
+    fn test_select_raw_value_containing_question_mark() {
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select_raw("CONCAT(?, ?) AS label", vec!["why?", "now"])
+            .sql();
+
+        assert_eq!(
+            result.unwrap(),
+            "SELECT CONCAT('why?', 'now') AS label FROM flights"
+        );
+    }
+
+    #[test]
+    fn test_select_raw_missing_value() {
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select_raw("duration * ? + ?", vec![5])
+            .sql();
+
+        assert_eq!(result, Err(EloquentError::MissingPlaceholders));
+    }
+
+    #[test]
+    fn test_invalid_subquery_column_returns_error() {
+        let subquery = SubqueryBuilder::new()
+            .table("users")
+            .select("id")
+            .r#where("name", "x\\");
+
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select_as(subquery, "user_id")
+            .sql();
+
+        assert_eq!(result, Err(EloquentError::UnsafeBackslash));
+    }
+
+    #[test]
+    fn test_subquery_column_without_table_returns_error() {
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select_as(SubqueryBuilder::new().select("id"), "user_id")
+            .sql();
+
+        assert_eq!(result, Err(EloquentError::MissingTable));
     }
 }

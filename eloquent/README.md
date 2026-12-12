@@ -27,7 +27,7 @@ To use Eloquent, add the following to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-eloquent = "2.0"
+eloquent = "3.0"
 ```
 
 ## Usage
@@ -128,41 +128,39 @@ This example demonstrates a subquery using Eloquent's fluent API.
 ```rust
 use eloquent::Eloquent;
 
-let subquery = Eloquent::subquery()
-    .table("tickets")
-    .select("event_id")
-    .select_avg("price", "price_avg")
-    .group_by("event_id")
-    .order_by_desc("price_avg")
-    .limit(1);
+let weekend_average = Eloquent::subquery()
+    .table("concerts")
+    .select_avg("ticket_price", "average_price")
+    .r#where("is_weekend", true);
 
 let query = Eloquent::query()
-    .table("events")
-    .select(vec!["event_name", "event_date"])
-    .r#where("event_id", subquery)
+    .table("concerts")
+    .select(vec!["name", "date", "ticket_price"])
+    .r#where("is_weekend", false)
+    .where_lt("ticket_price", weekend_average)
+    .order_by_asc("date")
     .pretty_sql()?;
 ```
 
 ```sql
 SELECT
-    event_name,
-    event_date
+    name,
+    date,
+    ticket_price
 FROM
-    EVENTS
+    concerts
 WHERE
-    event_id = (
+    is_weekend = false
+    AND ticket_price < (
         SELECT
-            event_id,
-            AVG(price) AS price_avg
+            AVG(ticket_price) AS average_price
         FROM
-            tickets
-        GROUP BY
-            event_id
-        ORDER BY
-            price_avg DESC
-        LIMIT
-            1
+            concerts
+        WHERE
+            is_weekend = TRUE
     )
+ORDER BY
+    date ASC
 ```
 
 ### Pagination example
@@ -182,7 +180,7 @@ let query = Eloquent::query()
 ```
 
 ```sql
-SELECT flight_number FROM departures LIMIT 25
+SELECT flight_number FROM departures ORDER BY id ASC LIMIT 25
 ```
 
 ```rust
@@ -198,7 +196,7 @@ let query = Eloquent::query()
 ```
 
 ```sql
-SELECT flight_number FROM departures WHERE id > 40 LIMIT 25
+SELECT flight_number FROM departures WHERE id > 40 ORDER BY id ASC LIMIT 25
 ```
 
 ### Prepared statements example
@@ -218,4 +216,19 @@ let result = QueryBuilder::new()
 
 ```sql
 INSERT INTO flights (name) VALUES ($4)
+```
+
+## Contributing
+
+```bash
+# tests with default and all features
+cargo test --workspace
+cargo test --workspace --all-features
+
+# lints
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# formatting
+cargo fmt --all --check
 ```
