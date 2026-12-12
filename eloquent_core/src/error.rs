@@ -13,6 +13,7 @@ pub enum EloquentError {
     CannotApplyClauseOnDelete(String),
     CannotUseOffsetLimitWithPagination(String),
     InconsistentInsertColumns,
+    EmptyInsert,
 }
 
 impl std::error::Error for EloquentError {}
@@ -62,6 +63,7 @@ impl std::fmt::Display for EloquentError {
                 f,
                 "INSERT statement has inconsistent column counts across rows"
             ),
+            EloquentError::EmptyInsert => write!(f, "INSERT statement has no values"),
         }
     }
 }

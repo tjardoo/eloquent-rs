@@ -9,17 +9,24 @@ impl PerformChecks for OrderByWithoutSelectedOrAggregateFunction {
             return Ok(());
         }
 
-        for order_by in &builder.order_by {
+        let columns = builder
+            .paginate
+            .iter()
+            .map(|paginate| &paginate.column)
+            .chain(builder.order_by.iter().map(|order_by| &order_by.column));
+
+        for column in columns {
             if !builder.selects.iter().any(|select| {
-                select.format_column_name_without_alias() == order_by.column
+                select.column == "*" && select.function.is_none()
+                    || select.format_column_name_without_alias() == *column
                     || select
                         .alias
                         .as_ref()
-                        .map(|alias| alias == &order_by.column)
+                        .map(|alias| alias == column)
                         .unwrap_or(false)
             }) {
                 return Err(EloquentError::OrderByWithNonSelectedOrAggregateFunction(
-                    order_by.column.clone(),
+                    column.clone(),
                 ));
             }
         }
@@ -74,6 +81,22 @@ mod tests {
         assert_eq!(
             result.unwrap(),
             "SELECT DISTINCT destination FROM flights ORDER BY destination ASC"
+        );
+    }
+
+    #[test]
+    fn test_paginate_on_non_selected_column_on_distinct() {
+        let result = QueryBuilder::new()
+            .table("flights")
+            .select_distinct("destination")
+            .paginate("id", Some(100), 10)
+            .sql();
+
+        assert_eq!(
+            result,
+            Err(EloquentError::OrderByWithNonSelectedOrAggregateFunction(
+                "id".to_string()
+            ))
         );
     }
 }

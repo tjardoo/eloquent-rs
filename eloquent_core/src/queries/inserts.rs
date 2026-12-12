@@ -1,4 +1,4 @@
-use crate::{InsertRow, QueryBuilder, ToSql};
+use crate::{error::EloquentError, InsertRow, QueryBuilder, ToSql};
 
 impl QueryBuilder {
     /// Insert single or multiple columns into the table.
@@ -58,6 +58,10 @@ impl QueryBuilder {
     /// );
     /// ```
     pub fn insert_many(mut self, rows: Vec<Vec<(&str, Box<dyn ToSql>)>>) -> Self {
+        if rows.is_empty() || rows.iter().any(|row| row.is_empty()) {
+            self.error.get_or_insert(EloquentError::EmptyInsert);
+        }
+
         self.inserts.extend(rows.into_iter().map(|row| {
             InsertRow {
                 values: row
@@ -73,7 +77,7 @@ impl QueryBuilder {
 
 #[cfg(test)]
 mod tests {
-    use crate::QueryBuilder;
+    use crate::{error::EloquentError, QueryBuilder};
 
     #[test]
     fn test_insert_repeated_column_starts_new_row() {
@@ -89,5 +93,18 @@ mod tests {
             result.unwrap(),
             "INSERT INTO flights (origin_airport, destination_airport) VALUES ('AMS', 'FRA'), ('BKK', 'SIN')"
         );
+    }
+
+    #[test]
+    fn test_insert_many_without_values_returns_error() {
+        for rows in [vec![], vec![vec![]]] {
+            let result = QueryBuilder::new()
+                .table("flights")
+                .insert_many(rows)
+                .skip_validation()
+                .sql();
+
+            assert_eq!(result, Err(EloquentError::EmptyInsert));
+        }
     }
 }
